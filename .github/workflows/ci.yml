@@ -1,0 +1,340 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lint:
+    name: Lint
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version-file: '.nvmrc'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Guard against NUL bytes in source (keeps files text/reviewable)
+        run: npm run check:nul
+
+      - name: Run ESLint
+        run: npm run lint
+
+      - name: Check Prettier formatting
+        run: npm run format:check
+
+  type-check:
+    name: Type Check
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version-file: '.nvmrc'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run TypeScript type check
+        run: npm run type-check
+
+  test:
+    name: Test
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version-file: '.nvmrc'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run tests with coverage (100% gate, see jest.config.ts)
+        run: npm run test:coverage
+
+  # ADR-MCP-0012: bootstraps the two-role model (mcp_server_template_owner /
+  # mcp_server_template_app) with prisma/bootstrap.sql, migrates from an
+  # EMPTY database as the owner role (MCP-FR-0009, MCP-FR-0010), then runs
+  # both the widgets repository tests AND the privilege-model tests
+  # (MCP-NFR-SEC-0011) as the app role (MCP Rules § Database / § Tests: do
+  # not mock Prisma in repository tests). Separate job because it needs a
+  # real database. No POSTGRES_DB is set — the image's default `postgres`
+  # database is the one the `postgres` role owns and can create
+  # schemas/roles in (verified locally: a custom POSTGRES_DB name does NOT
+  # carry that ownership, so bootstrap.sql's CREATE SCHEMA/CREATE ROLE fail
+  # with "permission denied for database" against one).
+  test-integration:
+    name: Test (repository integration)
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: supabase/postgres:17.6.1.165
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      PGPASSWORD: postgres
+      DATABASE_ADMIN_URL: postgresql://postgres:postgres@localhost:5432/postgres
+      DATABASE_URL: postgresql://mcp_server_template_app:${{ github.run_id }}-app@localhost:5432/postgres?schema=mcp_server_template
+      DIRECT_DATABASE_URL: postgresql://mcp_server_template_owner:${{ github.run_id }}-owner@localhost:5432/postgres?schema=mcp_server_template
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version-file: '.nvmrc'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Bootstrap the schema and the two roles (as admin)
+        # prisma/bootstrap.sql requires service_schema on the command line
+        # (no placeholder default — see the file's own header comment); CI
+        # passes this repo's own name the same way a real server would.
+        run: |
+          psql "$DATABASE_ADMIN_URL" -v ON_ERROR_STOP=1 -v service_schema=mcp_server_template -f prisma/bootstrap.sql
+          psql "$DATABASE_ADMIN_URL" -v ON_ERROR_STOP=1 -c "
+            ALTER ROLE mcp_server_template_owner PASSWORD '${{ github.run_id }}-owner';
+            ALTER ROLE mcp_server_template_app PASSWORD '${{ github.run_id }}-app';
+          "
+
+      - name: Apply migrations from an empty database, as the owner role [MCP-FR-0010]
+        run: npm run db:migrate:deploy
+
+      - name: Run repository integration tests, as the app role
+        run: npm run test:integration
+
+  build:
+    name: Build
+    runs-on: ubuntu-latest
+    needs: [lint, type-check, test]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version-file: '.nvmrc'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build
+        run: npm run build
+
+  # ADR-MCP-0001 Amendment A3: the official MCP conformance suite for spec
+  # revision 2026-07-28, run for real against the chassis, through two
+  # pieces that exist only in this job (never in production):
+  #
+  # 1. A conformance fixture server (test/conformance/fixture-server.ts, run
+  #    with ts-node only) — the real AppModule/McpModule/auth guard/
+  #    ScopedRegistrar, with the suite's reference "everything"-server
+  #    fixtures (test_simple_text, etc.) registered alongside production's
+  #    own tools, never inside their map. dist/main.js cannot load this
+  #    file: tsconfig.build.json excludes `test/` outright
+  #    (fixture-isolation.spec.ts proves the names never reach production).
+  # 2. An auth proxy (scripts/conformance-auth-proxy.mjs) in front of it:
+  #    this server requires `Authorization: Bearer <token>` on every POST
+  #    /mcp (ADR-MCP-0001 § Auth), and the conformance CLI
+  #    (@modelcontextprotocol/conformance 0.2.0-alpha.11) has no flag to
+  #    attach one (confirmed via --help and the package README). The proxy
+  #    injects the one header and forwards everything else — including
+  #    Host/Origin, so the server's own DNS-rebinding checks still run
+  #    against what the suite actually sent — never a source change.
+  #
+  # The server's own auth stays on throughout; the token and the dev issuer
+  # it verifies against (the template's existing `npm run dev`/`dev:token`
+  # machinery) are local to this job. All 20 active-suite scenarios pass
+  # this way (verified locally 2026-10-06, 40/40 checks).
+  conformance:
+    name: MCP Conformance (2026-07-28)
+    runs-on: ubuntu-latest
+    needs: [build]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version-file: '.nvmrc'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Start the local JWKS server (dev issuer, scripts/dev-jwks-server.mjs)
+        run: node scripts/dev-jwks-server.mjs &
+
+      - name: Wait for the local JWKS server
+        run: npx wait-on tcp:127.0.0.1:3999 --timeout 30000
+
+      - name: Start the conformance fixture server
+        # Redirected to a file, not just backgrounded: ts-node compiles the
+        # whole chassis cold here (no warm TS/V8 cache, unlike a developer's
+        # machine on a repeat run), so a slow or failed start needs its own
+        # log, not just a wait-on timeout with no context.
+        run: npm run conformance:fixture-server > /tmp/conformance-fixture-server.log 2>&1 &
+        env:
+          NODE_ENV: test
+          PORT: 3000
+          MCP_ALLOWED_ORIGINS: localhost,127.0.0.1
+          MCP_ALLOWED_HOSTS: localhost,127.0.0.1
+          MCP_RESOURCE_URL: http://localhost:3000/mcp
+          MCP_REQUEST_STATE_KEY: ci-conformance-request-state-hmac-key-32-bytes-min
+          AUTH_ISSUER: https://dev-issuer.example.test
+          AUTH_JWKS_URL: http://127.0.0.1:3999/.well-known/jwks.json
+
+      - name: Wait for the fixture server to be ready
+        # A generous timeout: ts-node's first (cold) compile of the whole
+        # AppModule graph here is much slower than dist/main.js's prebuilt
+        # JS, which is why this is not the ~30s the old job used.
+        run: npx wait-on http://127.0.0.1:3000/health --timeout 180000
+
+      - name: Show the fixture server log on failure
+        if: failure()
+        run: cat /tmp/conformance-fixture-server.log || true
+
+      - name: Mint a token and start the auth proxy
+        run: |
+          TOKEN=$(AUTH_ISSUER=https://dev-issuer.example.test MCP_RESOURCE_URL=http://localhost:3000/mcp npm run -s dev:token -- --sub ci-conformance --scope "widgets:read widgets:write upstream:read conformance:read")
+          CONFORMANCE_AUTH_TOKEN="$TOKEN" CONFORMANCE_PROXY_PORT=3100 CONFORMANCE_TARGET_PORT=3000 node scripts/conformance-auth-proxy.mjs &
+
+      - name: Wait for the auth proxy to be ready
+        run: npx wait-on tcp:127.0.0.1:3100 --timeout 30000
+
+      - name: Run the conformance suite (through the auth proxy)
+        run: npm run conformance
+
+  # Sends redacted tool description metadata to Snyk (owner-accepted
+  # 2026-09-29, see the plan). Skipped when SNYK_TOKEN is not configured.
+  # A job-level `if:` cannot read `secrets`, so this job reports whether
+  # SNYK_TOKEN is set and the scan job reads its output.
+  snyk-token-check:
+    name: Snyk token check
+    runs-on: ubuntu-latest
+    outputs:
+      enabled: ${{ steps.check.outputs.enabled }}
+    steps:
+      - name: Check for SNYK_TOKEN
+        id: check
+        env:
+          SNYK_TOKEN: ${{ secrets.SNYK_TOKEN }}
+        run: |
+          if [ -n "$SNYK_TOKEN" ]; then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+          fi
+
+  snyk-agent-scan:
+    name: Snyk Agent Scan
+    runs-on: ubuntu-latest
+    needs: [build, snyk-token-check]
+    continue-on-error: true
+    if: ${{ needs.snyk-token-check.outputs.enabled == 'true' }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version-file: '.nvmrc'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build
+        run: npm run build
+
+      - name: Start the server
+        run: node dist/main.js &
+        env:
+          NODE_ENV: test
+          PORT: 3000
+          MCP_ALLOWED_ORIGINS: localhost,127.0.0.1
+          MCP_ALLOWED_HOSTS: localhost,127.0.0.1
+          MCP_RESOURCE_URL: http://localhost:3000/mcp
+          MCP_REQUEST_STATE_KEY: ci-snyk-scan-request-state-hmac-key-32-bytes-min
+          AUTH_ISSUER: https://ci-snyk-scan-issuer.example.test
+          AUTH_JWKS_URL: https://ci-snyk-scan-issuer.example.test/.well-known/jwks.json
+          UPSTREAM_BASE_URL: https://ci-snyk-scan-upstream.example.test
+          UPSTREAM_API_KEY: ci-snyk-scan-upstream-key
+
+      - name: Wait for the server to be ready
+        run: npx wait-on http://127.0.0.1:3000/health --timeout 30000
+
+      - name: Write an MCP client config pointing at the running server
+        run: |
+          cat > /tmp/mcp-scan-config.json <<'EOF'
+          {
+            "mcpServers": {
+              "mcp-server-template": {
+                "type": "http",
+                "url": "http://127.0.0.1:3000/mcp"
+              }
+            }
+          }
+          EOF
+
+      - name: Install uv (for uvx)
+        uses: astral-sh/setup-uv@caf0cab7a618c569241d31dcd442f54681755d39 # v3.2.4
+
+      - name: Run Snyk Agent Scan
+        run: uvx snyk-agent-scan@latest --ci --dangerously-run-mcp-servers --json /tmp/mcp-scan-config.json
+        env:
+          SNYK_TOKEN: ${{ secrets.SNYK_TOKEN }}
+
+  security:
+    name: Security Audit
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version-file: '.nvmrc'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run security audit
+        run: npx better-npm-audit audit --level high

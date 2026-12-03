@@ -1,0 +1,4 @@
+# Findings reviewed and accepted. One gitleaks fingerprint per line
+# (<commit>:<file>:<rule>:<line>). Prefer the planted-value allowlist in
+# .gitleaks.toml for test values; list a fingerprint here only for a
+# reviewed false positive that the allowlist cannot cover.

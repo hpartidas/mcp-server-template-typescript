@@ -1,0 +1,62 @@
+# Every git worktree of this repo is its own compose project by default
+# (keyed on the directory name), so two worktrees running `npm run dev`
+# would each try to start a `db` container and the second fails with
+# "port is already allocated". A fixed project name here means every
+# worktree reuses the same local database container instead — local data is
+# then shared between worktrees, which is fine for development.
+name: mcp-server-template
+
+services:
+  app:
+    build:
+      context: .
+      target: production
+    ports:
+      - '3000:3000'
+    environment:
+      # NODE_ENV=production exercises the fail-fast config refinements, so every
+      # value below must be explicit (no dev placeholders, wildcard allowlists) —
+      # these are local-compose credentials only.
+      - NODE_ENV=production
+      # Listen on every interface inside the container (default is 127.0.0.1).
+      - HOST=0.0.0.0
+      - DATABASE_URL=postgresql://postgres:postgres@db:5432/app?schema=public
+      - DIRECT_DATABASE_URL=postgresql://postgres:postgres@db:5432/app?schema=public
+      # ADR-MCP-0012 MCP-NFR-AVAIL-0002: both required in production.
+      - DATABASE_POOL_MAX=4
+      - DATABASE_STATEMENT_TIMEOUT_MS=30000
+      - MCP_ALLOWED_ORIGINS=localhost,127.0.0.1
+      - MCP_ALLOWED_HOSTS=localhost,127.0.0.1
+      - MCP_RESOURCE_URL=http://localhost:3000/mcp
+      - MCP_REQUEST_STATE_KEY=local-compose-request-state-hmac-key-32-bytes-min
+      - AUTH_ISSUER=https://local-compose-issuer.example.test
+      - AUTH_JWKS_URL=https://local-compose-issuer.example.test/.well-known/jwks.json
+      - UPSTREAM_BASE_URL=https://local-compose-upstream.example.test
+      - UPSTREAM_API_KEY=local-compose-upstream-api-key
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: unless-stopped
+
+  # Supabase's Postgres image (see the persistence ADR, planned) — the same
+  # image repository tests and CI run migrations/queries against.
+  db:
+    image: supabase/postgres:17.6.1.165
+    environment:
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: app
+    ports:
+      # Supabase's local CLI default, not 5432, so it does not collide with
+      # a system-wide Postgres. Override with LOCAL_DB_PORT if 54322 is
+      # already taken too.
+      - '${LOCAL_DB_PORT:-54322}:5432'
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U postgres']
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  postgres_data:

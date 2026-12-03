@@ -1,0 +1,50 @@
+name: Release
+
+# semantic-release on every push to main: works out the next version from
+# conventional commits, then creates the git tag and a GitHub Release with
+# the notes. It pushes no commit back to main, so it works with a ruleset
+# that requires pull requests and signed commits, and it needs only the
+# built-in GITHUB_TOKEN. Config: .releaserc.json. No `npm ci`: the release
+# needs only the git history and the two pinned packages below.
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+  issues: write
+  pull-requests: write
+
+concurrency:
+  group: release-${{ github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Semantic Release
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout (full history and tags)
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version-file: '.nvmrc'
+          cache: 'npm'
+
+      # semantic-release is not a project dependency: it brings its own copy
+      # of npm (and npm's bundled tar, glob and sigstore), which would put
+      # release-only advisories into every server made from the template.
+      # It runs here at pinned versions instead. Bump both deliberately.
+      - name: Run semantic-release
+        run: >
+          npx --yes
+          --package semantic-release@25.0.9
+          --package conventional-changelog-conventionalcommits@9.3.1
+          semantic-release
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

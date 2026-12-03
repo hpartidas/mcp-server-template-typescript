@@ -1,0 +1,12 @@
+{
+  // ts-jest compiles through this config. isolatedModules is OFF here (only
+  // here): with it on, ts-jest transpiles per-file and emits guarded decorator
+  // metadata (`typeof X !== "undefined" && X ? ... : Object`), whose dead
+  // branches make 100% branch coverage unreachable. Full-program emit produces
+  // clean metadata. Build/type-check still enforce isolatedModules via
+  // tsconfig.json.
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "isolatedModules": false
+  }
+}

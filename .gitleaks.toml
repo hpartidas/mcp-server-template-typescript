@@ -1,0 +1,10 @@
+# gitleaks configuration. The default rules stay on; one allowlist covers the
+# values tests plant on purpose to prove they never reach logs or results.
+# Every such value contains "planted", in any case.
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Values planted by tests to prove they are never logged or returned"
+regexes = ['''(?i)planted''']

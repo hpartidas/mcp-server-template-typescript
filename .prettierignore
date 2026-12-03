@@ -1,0 +1,16 @@
+# Dependencies
+node_modules/
+
+# Build output
+dist/
+
+# Coverage
+coverage/
+
+# Local Claude Code settings
+.claude/
+
+# Documentation (managed separately)
+.ai/
+CLAUDE.md
+README.md

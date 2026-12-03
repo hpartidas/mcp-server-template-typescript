@@ -1,0 +1,28 @@
+name: SAST
+
+# ADR-MCP-0013 MCP-NFR-SEC-0015: Semgrep on every PR, required (the job
+# fails the check on any finding). Self-contained: runs the official Semgrep
+# image with the public default ruleset, needs no Semgrep account or token,
+# and sends no metrics.
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  semgrep:
+    name: Semgrep
+    runs-on: ubuntu-latest
+    container:
+      image: semgrep/semgrep:1.188.0
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: Run Semgrep
+        run: semgrep scan --config p/default --error --metrics=off

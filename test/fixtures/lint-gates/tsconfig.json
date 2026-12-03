@@ -1,0 +1,18 @@
+{
+  // Program for the lint-gate fixtures (test/ci/lint-gates.spec.ts). The
+  // fixtures sit under their own src/ so eslint.config.mjs's src/** blocks
+  // apply to them when ESLint runs with this directory as cwd. `@/*` points
+  // at the REAL src/, so a fixture extends the real BaseRepository and calls
+  // the real UpstreamHttpClient. Not part of any build, tsc or lint run.
+  "extends": "../../../tsconfig.json",
+  "compilerOptions": {
+    "rootDir": "../../..",
+    "baseUrl": ".",
+    "paths": {
+      "@/*": ["../../../src/*"]
+    },
+    "noEmit": true,
+    "incremental": false
+  },
+  "include": ["src/**/*"]
+}

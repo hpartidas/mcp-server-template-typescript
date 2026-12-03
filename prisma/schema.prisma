@@ -1,0 +1,30 @@
+// Prisma schema — see ADR-MCP-0004, "Use Prisma for Database Access".
+// Add your models below; run `npm run db:generate` after every change.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+// Prisma 7: the connection URL lives in prisma.config.ts (migrate/introspect)
+// and is passed to PrismaClient via the pg driver adapter at runtime.
+datasource db {
+  provider = "postgresql"
+}
+
+// Backing model for the `widgets` example feature module
+// (src/modules/widgets/ — the normative module-layout example, ADR-MCP-0003).
+// Replace with your service's real models; keep the convention.
+//
+// ownerKey scopes every row to the caller that created it: the verified
+// caller's owner key, `<principal_kind>:<subject>` (ADR-MCP-0010 A1, see
+// src/mcp/auth/). Every repository query that reads or writes a widget
+// filters on it; a widget id from tool arguments narrows the query, it never
+// replaces the ownerKey filter (MCP Rules § Auth).
+model Widget {
+  id        String   @id @default(uuid())
+  name      String
+  ownerKey  String
+  createdAt DateTime @default(now())
+
+  @@index([ownerKey])
+}
