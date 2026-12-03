@@ -31,7 +31,7 @@ import { register_upstream_lookup_tool } from './tools/upstream/upstream-lookup.
 import { register_widgets_delete_tool } from './tools/widgets/widgets-delete.tool';
 import { register_widgets_get_tool } from './tools/widgets/widgets-get.tool';
 
-export const SERVER_NAME = 'mcp-server-template';
+export const SERVER_NAME = 'mcp-server-template-typescript';
 export const SERVER_VERSION = '0.1.0';
 const SERVER_INSTRUCTIONS =
   'Tools: widgets.get (read one of your widgets), widgets.delete (delete one of your widgets, confirmation required), upstream.lookup (query the example directory upstream). Resource widgets://summary reports how many widgets you own. Prompt widgets.explain drafts a one-sentence explanation of a named widget.';

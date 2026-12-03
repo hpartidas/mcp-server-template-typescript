@@ -4,7 +4,7 @@
 # "port is already allocated". A fixed project name here means every
 # worktree reuses the same local database container instead — local data is
 # then shared between worktrees, which is fine for development.
-name: mcp-server-template
+name: mcp-server-template-typescript
 
 services:
   app:

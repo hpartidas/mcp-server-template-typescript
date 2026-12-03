@@ -86,7 +86,7 @@ describe('buildPinoHttpOptions', () => {
       base?: Record<string, unknown>;
     };
     expect(options.base).toMatchObject({
-      service: 'mcp-server-template',
+      service: 'mcp-server-template-typescript',
       environment: 'production',
       release: '0.1.0',
     });

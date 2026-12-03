@@ -63,11 +63,11 @@ describe('PrismaService', () => {
   it('passes ?schema=<name> from DATABASE_URL as the adapter schema option [MCP-FR-0009]', () => {
     makeService(
       4,
-      'postgresql://svc:pw@db:5432/svc?schema=mcp_server_template'
+      'postgresql://svc:pw@db:5432/svc?schema=mcp_server_template_typescript'
     );
 
     expect(PrismaPg).toHaveBeenCalledWith(expect.anything(), {
-      schema: 'mcp_server_template',
+      schema: 'mcp_server_template_typescript',
     });
   });
 

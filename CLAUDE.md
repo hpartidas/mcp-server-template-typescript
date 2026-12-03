@@ -1,6 +1,6 @@
 # AI Development Standards
 
-This is mcp-server-template, the template for remote Model Context Protocol (MCP) servers. It serves MCP spec revision 2026-07-28 over Streamable HTTP with `@modelcontextprotocol/server` 2.x, on NestJS 11 and Fastify, with Prisma 7 on Supabase Postgres and Zod validation. Servers made from it expose tools that call external APIs and tools that read a database.
+This is mcp-server-template-typescript, the TypeScript template for remote Model Context Protocol (MCP) servers. It serves MCP spec revision 2026-07-28 over Streamable HTTP with `@modelcontextprotocol/server` 2.x, on NestJS 11 and Fastify, with Prisma 7 on Supabase Postgres and Zod validation. Servers made from it expose tools that call external APIs and tools that read a database.
 
 The founding decision is ADR-MCP-0001 (`.ai/decisions/adr-mcp-0001-stateless-mcp-server-streamable-http.md`). Read it before changing anything under `src/mcp/`.
 
