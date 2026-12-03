@@ -1,0 +1,13 @@
+# Keep the build context small and free of local state. The Dockerfile
+# copies only what it names, so this is about speed and not leaking local
+# files (.env) into the build context.
+node_modules
+dist
+coverage
+.git
+.github
+.env
+.env.*
+!.env.example
+*.log
+test
