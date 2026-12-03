@@ -160,7 +160,7 @@ jobs:
   # checks it the way an orchestrator would: the container HEALTHCHECK
   # passes, /health and /health/ready answer 200, an unauthenticated POST
   # /mcp gets 401 with a WWW-Authenticate challenge, and the process stops
-  # cleanly on SIGTERM.
+  # gracefully on SIGTERM (not killed after the timeout).
   docker:
     name: Docker image
     runs-on: ubuntu-latest
@@ -188,10 +188,16 @@ jobs:
       - name: Runs as the non-root user
         run: test "$(docker compose exec -T app id -u)" = 1001
 
-      - name: Stops cleanly on SIGTERM
+      # tini forwards SIGTERM to Node; Nest's shutdown hooks close the server
+      # and Prisma, then re-raise the signal, so a graceful stop exits 143
+      # (128 + SIGTERM). 137 would mean Docker had to SIGKILL it after the
+      # timeout because the signal never reached Node or shutdown hung.
+      - name: Stops gracefully on SIGTERM
         run: |
           docker compose stop --timeout 15 app
-          test "$(docker inspect --format '{{.State.ExitCode}}' "$(docker compose ps -aq app)")" = 0
+          code=$(docker inspect --format '{{.State.ExitCode}}' "$(docker compose ps -aq app)")
+          echo "exit code: $code"
+          case "$code" in 0 | 143) ;; *) exit 1 ;; esac
 
       - name: Show the app log on failure
         if: failure()
