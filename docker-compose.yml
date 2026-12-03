@@ -27,7 +27,9 @@ services:
       - DATABASE_STATEMENT_TIMEOUT_MS=30000
       - MCP_ALLOWED_ORIGINS=localhost,127.0.0.1
       - MCP_ALLOWED_HOSTS=localhost,127.0.0.1
-      - MCP_RESOURCE_URL=http://localhost:3000/mcp
+      # Must differ from the development default (http://localhost:3000/mcp):
+      # production config refuses to boot on any dev placeholder.
+      - MCP_RESOURCE_URL=http://127.0.0.1:3000/mcp
       - MCP_REQUEST_STATE_KEY=local-compose-request-state-hmac-key-32-bytes-min
       - AUTH_ISSUER=https://local-compose-issuer.example.test
       - AUTH_JWKS_URL=https://local-compose-issuer.example.test/.well-known/jwks.json

@@ -73,6 +73,8 @@ docker compose up -d
 docker compose logs -f app
 ```
 
+CI's `Docker image` job builds this same production image and starts it with `docker-compose.yml`, then checks the container healthcheck, `/health`, `/health/ready`, the `401` challenge on `/mcp`, the non-root user and a graceful SIGTERM shutdown.
+
 `docker-compose.yml` and CI both run repository tests against `supabase/postgres:17.6.1.165` (Docker Hub), the same Postgres image family Supabase runs in production, so `EXPLAIN`, extensions and role behavior match.
 
 > **Migrations in production:** run `db:migrate:deploy` as a dedicated release/CD step, not on container start, running it in every replica's entrypoint races on multi-instance deploys. The container only serves traffic.

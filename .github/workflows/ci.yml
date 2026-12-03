@@ -155,6 +155,58 @@ jobs:
       - name: Build
         run: npm run build
 
+  # Builds the real production image (Dockerfile, production target) and
+  # runs it with docker-compose.yml against Supabase's Postgres image, then
+  # checks it the way an orchestrator would: the container HEALTHCHECK
+  # passes, /health and /health/ready answer 200, an unauthenticated POST
+  # /mcp gets 401 with a WWW-Authenticate challenge, and the process stops
+  # gracefully on SIGTERM (not killed after the timeout).
+  docker:
+    name: Docker image
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: Build and start the stack (waits for both healthchecks)
+        run: docker compose up --detach --build --wait --wait-timeout 180
+
+      - name: Liveness, readiness and the auth challenge
+        run: |
+          set -euo pipefail
+          curl --fail --silent --show-error http://127.0.0.1:3000/health
+          curl --fail --silent --show-error http://127.0.0.1:3000/health/ready
+          status=$(curl --silent --output /dev/null --dump-header headers.txt \
+            --write-out '%{http_code}' -X POST http://127.0.0.1:3000/mcp \
+            -H 'Content-Type: application/json' \
+            -H 'Accept: application/json, text/event-stream' \
+            -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}')
+          test "$status" = 401
+          grep -qi '^www-authenticate: Bearer' headers.txt
+
+      - name: Runs as the non-root user
+        run: test "$(docker compose exec -T app id -u)" = 1001
+
+      # tini forwards SIGTERM to Node; Nest's shutdown hooks close the server
+      # and Prisma, then re-raise the signal, so a graceful stop exits 143
+      # (128 + SIGTERM). 137 would mean Docker had to SIGKILL it after the
+      # timeout because the signal never reached Node or shutdown hung.
+      - name: Stops gracefully on SIGTERM
+        run: |
+          docker compose stop --timeout 15 app
+          code=$(docker inspect --format '{{.State.ExitCode}}' "$(docker compose ps -aq app)")
+          echo "exit code: $code"
+          case "$code" in 0 | 143) ;; *) exit 1 ;; esac
+
+      - name: Show the app log on failure
+        if: failure()
+        run: docker compose logs app
+
+      - name: Tear down
+        if: always()
+        run: docker compose down --volumes
+
   # ADR-MCP-0001 Amendment A3: the official MCP conformance suite for spec
   # revision 2026-07-28, run for real against the chassis, through two
   # pieces that exist only in this job (never in production):
