@@ -84,7 +84,7 @@ describe('logging redaction [MCP-NFR-SEC-0010]', () => {
   it('base fields (service, environment, release) are present on every line [ADR-MCP-0011]', () => {
     const line = capture_log_line({});
 
-    expect(line['service']).toBe('mcp-server-template');
+    expect(line['service']).toBe('mcp-server-template-typescript');
     expect(line['environment']).toBe('production');
     expect(line['release']).toBe('0.1.0');
   });

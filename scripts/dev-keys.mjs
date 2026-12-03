@@ -14,7 +14,7 @@ import { exportJWK, generateKeyPair, importJWK } from 'jose';
 export const DEV_ISSUER = 'https://dev-issuer.example.test';
 export const DEV_RESOURCE_URL = 'http://localhost:3000/mcp';
 const ALG = 'ES256';
-const KID = 'mcp-server-template-dev-key';
+const KID = 'mcp-server-template-typescript-dev-key';
 
 export function keys_dir() {
   return resolve(process.env['DEV_KEYS_DIR'] ?? '.dev-keys');

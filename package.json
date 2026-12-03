@@ -1,5 +1,5 @@
 {
-  "name": "mcp-server-template",
+  "name": "mcp-server-template-typescript",
   "version": "0.0.0-development",
   "description": "Template for remote MCP servers (spec 2026-07-28, Streamable HTTP): NestJS on Fastify, the official TypeScript SDK, Prisma on Supabase Postgres, Zod-first tool schemas",
   "main": "dist/main.js",

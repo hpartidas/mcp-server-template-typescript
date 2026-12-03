@@ -74,8 +74,8 @@ jobs:
       - name: Run tests with coverage (100% gate, see jest.config.ts)
         run: npm run test:coverage
 
-  # ADR-MCP-0012: bootstraps the two-role model (mcp_server_template_owner /
-  # mcp_server_template_app) with prisma/bootstrap.sql, migrates from an
+  # ADR-MCP-0012: bootstraps the two-role model (mcp_server_template_typescript_owner /
+  # mcp_server_template_typescript_app) with prisma/bootstrap.sql, migrates from an
   # EMPTY database as the owner role (MCP-FR-0009, MCP-FR-0010), then runs
   # both the widgets repository tests AND the privilege-model tests
   # (MCP-NFR-SEC-0011) as the app role (MCP Rules § Database / § Tests: do
@@ -103,8 +103,8 @@ jobs:
     env:
       PGPASSWORD: postgres
       DATABASE_ADMIN_URL: postgresql://postgres:postgres@localhost:5432/postgres
-      DATABASE_URL: postgresql://mcp_server_template_app:${{ github.run_id }}-app@localhost:5432/postgres?schema=mcp_server_template
-      DIRECT_DATABASE_URL: postgresql://mcp_server_template_owner:${{ github.run_id }}-owner@localhost:5432/postgres?schema=mcp_server_template
+      DATABASE_URL: postgresql://mcp_server_template_typescript_app:${{ github.run_id }}-app@localhost:5432/postgres?schema=mcp_server_template_typescript
+      DIRECT_DATABASE_URL: postgresql://mcp_server_template_typescript_owner:${{ github.run_id }}-owner@localhost:5432/postgres?schema=mcp_server_template_typescript
     steps:
       - name: Checkout
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -123,10 +123,10 @@ jobs:
         # (no placeholder default — see the file's own header comment); CI
         # passes this repo's own name the same way a real server would.
         run: |
-          psql "$DATABASE_ADMIN_URL" -v ON_ERROR_STOP=1 -v service_schema=mcp_server_template -f prisma/bootstrap.sql
+          psql "$DATABASE_ADMIN_URL" -v ON_ERROR_STOP=1 -v service_schema=mcp_server_template_typescript -f prisma/bootstrap.sql
           psql "$DATABASE_ADMIN_URL" -v ON_ERROR_STOP=1 -c "
-            ALTER ROLE mcp_server_template_owner PASSWORD '${{ github.run_id }}-owner';
-            ALTER ROLE mcp_server_template_app PASSWORD '${{ github.run_id }}-app';
+            ALTER ROLE mcp_server_template_typescript_owner PASSWORD '${{ github.run_id }}-owner';
+            ALTER ROLE mcp_server_template_typescript_app PASSWORD '${{ github.run_id }}-app';
           "
 
       - name: Apply migrations from an empty database, as the owner role [MCP-FR-0010]
@@ -304,7 +304,7 @@ jobs:
           cat > /tmp/mcp-scan-config.json <<'EOF'
           {
             "mcpServers": {
-              "mcp-server-template": {
+              "mcp-server-template-typescript": {
                 "type": "http",
                 "url": "http://127.0.0.1:3000/mcp"
               }
